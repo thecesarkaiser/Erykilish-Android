@@ -26,7 +26,7 @@ async function create(){
  const ses=session.fromPartition(SMOKE?'desktop-smoke':'persist:erykilish-desktop');
  ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
  ses.setPermissionCheckHandler(()=>false);
- await ses.clearStorageData({storages:['serviceworkers','cachestorage']});
+ await ses.clearStorageData({storages:['serviceworkers']});
  ses.protocol.handle('https',req=>serve(req,ses));
  win=new BrowserWindow({width:1440,height:900,minWidth:900,minHeight:620,backgroundColor:'#0b0a0e',title:'Erykilish · V189',icon:path.join(root,'icon-512.png'),show:!SMOKE,autoHideMenuBar:true,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,spellcheck:false,backgroundThrottling:true}});
  win.webContents.setWindowOpenHandler(({url})=>{openExternal(url);return {action:'deny'};});
@@ -48,7 +48,7 @@ async function create(){
   }catch(e){console.error(e);app.exit(1);}
  }
 }
-if(SMOKE){app.setPath('userData',path.join(app.getPath('temp'),'erykilish-smoke-'+process.pid));setTimeout(()=>app.exit(1),45000).unref();}
+if(SMOKE){const temp=path.join(app.getPath('temp'),'erykilish-smoke-'+process.pid);require('node:fs').mkdirSync(temp,{recursive:true});app.setPath('userData',temp);setTimeout(()=>app.exit(1),45000).unref();}
 if(!app.requestSingleInstanceLock())app.quit();else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
  app.whenReady().then(create).catch(e=>{console.error(e);if(!SMOKE)dialog.showErrorBox('Erykilish','Não foi possível abrir a interface local.');app.exit(1);});
