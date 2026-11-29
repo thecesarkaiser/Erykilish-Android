@@ -30,6 +30,7 @@ jobs:
       - name: Preparar fonte local
         run: |
           set -euo pipefail
+          test -s site-source-v189.zip
           python3 tools/bundle_site.py capture
           S=app/src/main/assets/site
           A=app/src/main/assets
@@ -41,6 +42,8 @@ jobs:
           mv /tmp/ery-patched.js "$S/js/principal.js"
           mv "$S/js/extra-4.js.fixed.js" "$S/js/extra-4.js"
           python3 tools/bundle_site.py finish
+          python3 tools/mobile-v190.py "$S"
+          grep -q 'function v190Budget' "$S/js/principal.js"
           node --check "$S/js/principal.js"
           node --check "$S/js/extra-4.js"
           node --check "$S/js/inicio.js"
@@ -64,11 +67,11 @@ jobs:
             grep -Fxq "assets/site/$p" /tmp/ery-apk-list
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.8.apk
+          cp "$APK" Erykilish-FX-0.9.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.8
-          path: Erykilish-FX-0.8.apk
+          name: Erykilish-FX-0.9
+          path: Erykilish-FX-0.9.apk
           if-no-files-found: error
       - name: Salvar fonte original no GitHub para próximas compilações
         if: github.ref == 'refs/heads/native-fx-opengl'
