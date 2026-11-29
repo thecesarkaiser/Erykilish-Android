@@ -30,11 +30,15 @@ jobs:
           python-version: '3.12'
       - name: Preparar V189 local
         run: |
+          python -m pip install Pillow==12.0.0 --disable-pip-version-check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python desktop/prepare.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check desktop/main.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check desktop/site/desktop.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check desktop/site/js/icones-v142.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --check desktop/site/js/principal.js
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -52,11 +56,12 @@ jobs:
           start "" "%~dp0Erykilish.exe" --safe-gpu
           '@ | Set-Content -Encoding ascii "$out/Iniciar-em-modo-compatibilidade.cmd"
           @'
-          ERYKILISH DESKTOP 0.1.1 / V189
+          ERYKILISH DESKTOP 0.1.2 / V189
           Extraia TODO o ZIP para uma pasta normal antes de abrir Erykilish.exe.
           Mantenha as DLLs e a pasta resources ao lado do EXE.
           Se houver problema gráfico, feche o aplicativo e abra Iniciar-em-modo-compatibilidade.cmd.
           Se continuar, o registro startup.log fica na pasta de dados do aplicativo em %APPDATA%\erykilish-desktop (ou %APPDATA%\Erykilish).
+          Ctrl+Shift+I alterna ícones em giz e vetoriais.
           Não desative seu antivírus. A versão de teste ainda não tem assinatura digital.
           '@ | Set-Content -Encoding utf8 "$out/LEIA-ME.txt"
       - name: Testar o EXE que será entregue, sem rede externa
@@ -78,13 +83,13 @@ jobs:
           Get-FileHash $exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-V189-Windows-x64-0.1.1
+          name: Erykilish-V189-Windows-x64-0.1.2
           path: desktop/dist/win-unpacked/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Desktop-diagnostico-0.1.1
+          name: Desktop-diagnostico-0.1.2
           path: |
             desktop/smoke.log
             desktop/smoke-error.log
