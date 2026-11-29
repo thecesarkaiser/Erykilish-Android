@@ -28,7 +28,8 @@
    button.addEventListener('click',()=>{enabled=!enabled;clear();mzReq();});
    bar.appendChild(button);
   }
-  button.hidden=!!(m.shot||m.ph2);\n  const label=!ready?'FX: web':(!enabled?'FX: original':(m.g3x?'FX: 3D leve':(m.s.fo||(m.s.wl||[]).length?'FX: web (recorte)':'FX: GL'+(stats?' '+stats+'fps':''))));
+  button.hidden=!!(m.shot||m.ph2);
+  const label=!ready?'FX: web':(!enabled?'FX: original':(m.g3x?'FX: 3D leve':(m.s.fo||(m.s.wl||[]).length?'FX: web (recorte)':'FX: GL'+(stats?' '+stats+'fps':''))));
   if(button.textContent!==label)button.textContent=label;
  }
  mzDraw=function(){
