@@ -9,6 +9,11 @@ public class PatchSmoke {
         if(!result.contains("const V170=")||!result.contains("const V178Sessions="))throw new IllegalStateException("Campanha não integrada");
         if(!result.contains("function lgLinkEmail(")&&!result.contains("const LG186URL="))throw new IllegalStateException("Login V186 não integrado");
         if(!result.contains("Erykilish native FX bridge v1"))throw new IllegalStateException("OpenGL não integrado");
+        String rail=Files.readString(Path.of(a[3]));
+        String fixed=SitePatch.patchRail(rail);
+        if(fixed.contains("mzAct(k,t)"))throw new IllegalStateException("Menu Campanha ainda chama função privada");
+        if(!fixed.contains("by[k].click()"))throw new IllegalStateException("Menu sem encaminhamento");
+        Files.writeString(Path.of(a[3]+".fixed.js"),fixed);
         Files.writeString(Path.of(a[2]),result);
         System.out.println("Integrações presentes no script; validando sintaxe no Node.");
     }
