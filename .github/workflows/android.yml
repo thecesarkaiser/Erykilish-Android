@@ -43,10 +43,12 @@ jobs:
           grep -q 'const V170=' app/src/main/assets/desafios-v170.js
           grep -q 'const V178Sessions=' app/src/main/assets/sessoes-v178.js
           curl -fL --retry 3 --max-time 45 https://fichaery.netlify.app/js/principal.js -o /tmp/ery-principal.js
+          curl -fL --retry 3 --max-time 30 https://fichaery.netlify.app/js/extra-4.js -o /tmp/ery-rail.js
           mkdir -p /tmp/ery-patch-test
           javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/ery-patch-test app/src/main/java/com/erykilish/android/SitePatch.java tools/PatchSmoke.java
-          java -cp "/tmp/ery-patch-test:$ANDROID_HOME/platforms/android-35/android.jar" com.erykilish.android.PatchSmoke /tmp/ery-principal.js app/src/main/assets /tmp/ery-patched.js
+          java -cp "/tmp/ery-patch-test:$ANDROID_HOME/platforms/android-35/android.jar" com.erykilish.android.PatchSmoke /tmp/ery-principal.js app/src/main/assets /tmp/ery-patched.js /tmp/ery-rail.js
           node --check /tmp/ery-patched.js
+          node --check /tmp/ery-rail.js.fixed.js
       - name: Obter ícone original do site
         run: |
           set -euo pipefail
@@ -69,9 +71,9 @@ jobs:
           grep -q 'assets/sessoes-v178.js' /tmp/ery-apk-list
           grep -q 'assets/v184-3d-lite.js' /tmp/ery-apk-list
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.5.apk
+          cp "$APK" Erykilish-FX-0.6.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.5
-          path: Erykilish-FX-0.5.apk
+          name: Erykilish-FX-0.6
+          path: Erykilish-FX-0.6.apk
           if-no-files-found: error
