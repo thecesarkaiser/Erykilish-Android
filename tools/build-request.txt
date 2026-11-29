@@ -1,0 +1,2 @@
+Build 0.8 — V189 verified local snapshot
+SHA256 runtime files: 93ed5f9abd0edc3d1b00763026adbf23850c6e45c26ad44e6bbc9f836ce29b94
