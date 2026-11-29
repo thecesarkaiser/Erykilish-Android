@@ -1,0 +1,28 @@
+/* Desktop-only responsive layer. Do not modify Android/Web V189. */
+html.ery-desktop{color-scheme:dark;scrollbar-color:#514d5c #16151d}
+html.ery-desktop :focus-visible{outline:2px solid #a9c5e5;outline-offset:3px}
+html.ery-desktop button:not(:disabled){cursor:pointer}
+html.ery-desktop .ery-desk-hint{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:13px;max-width:calc(100% - 160px);pointer-events:none;padding:7px 13px;border:1px solid #8b8c9b28;border-radius:10px;background:#17171fdd;color:#c7c9d3;font:500 11px/1.4 system-ui;white-space:nowrap}
+html.ery-desktop .ery-desk-hint kbd{font:600 10px system-ui;color:#e0e4ed;background:#3a3b47;padding:2px 5px;border-radius:4px}
+#mesa:is(.shot,.pho) .ery-desk-hint,#mesa:has(#mzgr:not([hidden])) .ery-desk-hint,#mesa:has(#mzic:not([hidden])) .ery-desk-hint{display:none}
+@media (min-width:1000px) and (min-height:650px){
+ html.ery-desktop .app{max-width:1500px;padding-inline:24px;gap:22px}
+ html.ery-desktop .shw{max-width:min(1380px,94vw)}
+ html.ery-desktop #mesa .mzr{left:14px;top:14px;gap:4px}
+ html.ery-desktop #mesa #mzic{left:auto;right:16px;top:20px;bottom:auto;transform:none;width:min(380px,29vw);max-height:calc(100% - 40px);box-shadow:0 16px 40px #0006;overflow-y:auto}
+ html.ery-desktop #mzgr{padding:36px 80px 32px}
+ html.ery-desktop #mzgr .gr-wrap:has(.at-sheet){width:min(100%,1020px);max-width:1020px;height:min(100%,680px);max-height:680px;aspect-ratio:auto}
+ html.ery-desktop #mzgr .gr-wrap:has(.sr-frame){width:min(100%,880px);max-width:880px;max-height:min(100%,760px)}
+ html.ery-desktop #mzgr .sr-body{padding-inline:28px!important}
+ html.ery-desktop #mzgr .sr-stage{max-width:600px;width:100%;margin-inline:auto}
+ html.ery-desktop #mzgr .sr-circle{width:min(50%,31dvh,245px)}
+ html.ery-desktop #mzgr .sr-tx{max-width:680px;margin-inline:auto}
+ html.ery-desktop #mesa .v189-quick{right:16px}
+ html.ery-desktop #mesa:has(#mzic:not([hidden])) .v189-quick{right:min(420px,32vw)}
+}
+@media(max-width:1150px){html.ery-desktop .ery-desk-hint{font-size:10px;gap:7px}}
+html.ery-desktop .dice-preparing .dice-row{cursor:pointer}
+html.ery-desktop .dice-prep-hint{font-family:system-ui;letter-spacing:.015em}
+html.ery-desktop .v189-list{max-width:520px;width:min(88vw,520px)}
+html.ery-desktop dialog{max-height:90dvh}
+html.ery-desktop #mesa input,html.ery-desktop #mesa textarea,html.ery-desktop #mesa select{user-select:text;-webkit-user-select:text}
