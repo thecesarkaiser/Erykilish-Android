@@ -10,11 +10,20 @@ import java.util.HashMap;
 import java.util.Map;
 
 final class SitePatch {
-    private final String fx,lite;
+    private final String fx,lite,login186,challenges186,sessions186;
     SitePatch(Context context) throws IOException {
         try(InputStream a=context.getAssets().open("ery-fx.js"); InputStream b=context.getAssets().open("v184-3d-lite.js")){
             fx=read(a,200000);lite=read(b,200000);
         }
+        try(InputStream a=context.getAssets().open("login186.js");
+            InputStream b=context.getAssets().open("desafios-v170.js");
+            InputStream c=context.getAssets().open("sessoes-v178.js")){
+            login186=read(a,200000);challenges186=read(b,200000);sessions186=read(c,200000);
+        }
+    }
+    // JVM smoke test constructor; no Android API is required for patch().
+    SitePatch(String fx,String lite,String login,String challenges,String sessions){
+        this.fx=fx;this.lite=lite;this.login186=login;this.challenges186=challenges;this.sessions186=sessions;
     }
     static boolean allowed(Uri u){return u!=null&&"https".equals(u.getScheme())&&"fichaery.netlify.app".equals(u.getHost())&&(u.getPort()==-1||u.getPort()==443);}
     static String read(InputStream input,int max) throws IOException {
@@ -51,11 +60,33 @@ final class SitePatch {
             for(String[] e:edits){int i=s.indexOf(e[0]);if(i<0||s.indexOf(e[0],i+e[0].length())>=0){compatible=false;break;}s=s.replace(e[0],e[1]);}
             if(compatible)extra=lite+"\n"+fx;else s=source;
         }
+        s=upgrade186(s);
+        if(!s.contains("const V170=")&&challenges186.contains("const V170="))extra=challenges186+"\n"+extra;
+        if(!s.contains("const V178Sessions=")&&sessions186.contains("const V178Sessions="))extra=sessions186+"\n"+extra;
         int end=s.lastIndexOf("})();");
         if(end<0||!s.substring(end+5).trim().isEmpty())return source;
         String joined=s.substring(0,end)+"\n"+extra+"\n"+s.substring(end);
         // A small breathing sigil and inexpensive halo, without canvas shadow blur.
         return joined.replace("g.save();g.translate(x,y-12);g.rotate(nw/3200);if(icon)",
           "g.save();g.translate(x,y-12+Math.sin(age*4)*2);g.rotate(nw/3200);const pulse185=1+.045*Math.sin(age*5);g.scale(pulse185,pulse185);if(icon){g.save();g.globalAlpha*=.16;g.drawImage(icon,-r*1.09,-r*1.09,r*2.18,r*2.18);g.restore();}if(icon)");
+    }
+
+    private String upgrade186(String s) {
+        if(s.contains("function lgLinkEmail(")||s.contains("const LG186URL="))return s;
+        if(!s.contains("let LGM='in',LBUSY=false;")||!s.contains("async function boot(){"))return s;
+        String start="$('#lgs').onclick=()=>lgMode(LGM==='in'?'up':'in');";
+        String stop="async function saveCardPhoto(";
+        int a=s.indexOf(start),b=s.indexOf(stop);
+        String hook=" setInterval(poll,15000);";
+        if(a<0||b<=a||s.indexOf(start,a+start.length())>=0||s.indexOf(hook)<0||s.indexOf(hook)!=s.lastIndexOf(hook))return s;
+        String recovery="\\n";
+        recovery="\n const h186=new URLSearchParams(location.hash.slice(1)),kind186=h186.get('type');\n"
+          +" if(['recovery','signup','email_change','invite','magiclink'].includes(kind186)&&h186.has('access_token')&&h186.has('refresh_token')){\n"
+          +" history.replaceState(history.state,'',location.pathname+location.search);\n"
+          +" try{const r=await SB.auth.setSession({access_token:h186.get('access_token'),refresh_token:h186.get('refresh_token')});if(r.error||!r.data.session)throw r.error||Error('Sessão inválida');if(kind186==='recovery'){showLogin();LG186REC=true;lgMode('reset');return;}await enter(r.data.session.user);return;}catch(_){showLogin('Link inválido ou expirado. Solicite um novo.');return;}\n"
+          +" }\n if(h186.has('error')||h186.has('error_code')){history.replaceState(history.state,'',location.pathname+location.search);showLogin('Link inválido ou expirado. Solicite um novo.');return;}\n";
+        String patched=s.substring(0,a)+login186+"\n"+s.substring(b);
+        patched=patched.replace(hook,hook+recovery);
+        return patched;
     }
 }
