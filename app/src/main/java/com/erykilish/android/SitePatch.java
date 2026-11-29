@@ -53,6 +53,9 @@ final class SitePatch {
         }
         int end=s.lastIndexOf("})();");
         if(end<0||!s.substring(end+5).trim().isEmpty())return source;
-        return s.substring(0,end)+"\n"+extra+"\n"+s.substring(end);
+        String joined=s.substring(0,end)+"\n"+extra+"\n"+s.substring(end);
+        // A small breathing sigil and inexpensive halo, without canvas shadow blur.
+        return joined.replace("g.save();g.translate(x,y-12);g.rotate(nw/3200);if(icon)",
+          "g.save();g.translate(x,y-12+Math.sin(age*4)*2);g.rotate(nw/3200);const pulse185=1+.045*Math.sin(age*5);g.scale(pulse185,pulse185);if(icon){g.save();g.globalAlpha*=.16;g.drawImage(icon,-r*1.09,-r*1.09,r*2.18,r*2.18);g.restore();}if(icon)");
     }
 }
