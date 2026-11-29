@@ -3,8 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [native-fx-opengl]
-  pull_request:
-    branches: [main]
+    paths: ['tools/build-request.txt']
 permissions:
   contents: write
 concurrency:
@@ -65,18 +64,18 @@ jobs:
             grep -Fxq "assets/site/$p" /tmp/ery-apk-list
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.7.apk
+          cp "$APK" Erykilish-FX-0.8.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.7
-          path: Erykilish-FX-0.7.apk
+          name: Erykilish-FX-0.8
+          path: Erykilish-FX-0.8.apk
           if-no-files-found: error
       - name: Salvar fonte original no GitHub para próximas compilações
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/native-fx-opengl'
+        if: github.ref == 'refs/heads/native-fx-opengl'
         run: |
-          if git ls-files --error-unmatch site-source.zip >/dev/null 2>&1; then exit 0; fi
+          if git ls-files --error-unmatch site-source-v189.zip >/dev/null 2>&1; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f site-source.zip
-          git commit -m "Snapshot dos arquivos públicos do Erykilish para builds locais"
+          git add -f site-source-v189.zip
+          git commit -m "Fonte V189 verificada e fixada para builds locais"
           git push origin HEAD:native-fx-opengl
