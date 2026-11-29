@@ -1,7 +1,7 @@
 """Capture public static resources once, then build exclusively from the saved snapshot."""
-import concurrent.futures, json, pathlib, re, shutil, sys, time, urllib.request, zipfile
+import concurrent.futures, hashlib, json, pathlib, re, shutil, sys, time, urllib.request, zipfile
 ROOT=pathlib.Path(__file__).resolve().parent.parent
-SNAP=ROOT/'site-source.zip'
+SNAP=ROOT/'site-source-v189.zip'
 DEST=ROOT/'app/src/main/assets/site'
 BASE='https://fichaery.netlify.app/'
 VENDOR={
@@ -32,6 +32,33 @@ def batch(names):
  with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
   list(ex.map(download,names))
  print('Captured',len(names),'resources',flush=True)
+ROOT_FILES='index.html manifest.json release.json icon-180.png icon-192.png icon-512.png icon-maskable-512.png atualizar.html'.split()
+EXPECTED='93ed5f9abd0edc3d1b00763026adbf23850c6e45c26ad44e6bbc9f836ce29b94'
+def verify_source():
+ names=ROOT_FILES+[str(p.relative_to(DEST)) for folder in ('js','css','img') for p in (DEST/folder).rglob('*') if p.is_file()]
+ h=hashlib.sha256()
+ for n in sorted(names):
+  h.update(n.encode()+b'\0'+hashlib.sha256((DEST/n).read_bytes()).digest())
+ if len(names)!=816 or h.hexdigest()!=EXPECTED:
+  raise RuntimeError(f'Source does not match exact V189 ZIP: {len(names)} files, digest {h.hexdigest()}')
+ print('V189 EXACT: all 816 runtime files match original ZIP SHA256',flush=True)
+def capture_fonts():
+ cssurl='https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap'
+ agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+ def read(url):
+  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':agent}),timeout=25) as response:return response.read(5*1024*1024)
+ try:
+  css=read(cssurl).decode('utf-8')
+  urls=set(re.findall(r'url\((https://fonts\.gstatic\.com/[^)]+)\)',css))
+  if not urls:raise RuntimeError('Font CSS has no localizable resources')
+  for i,url in enumerate(sorted(urls)):
+   fn='font-'+str(i)+'.woff2';data=read(url)
+   if not data.startswith(b'wOF2'):raise RuntimeError('Font is not WOFF2')
+   (DEST/'vendor'/fn).write_bytes(data);css=css.replace(url,fn)
+  (DEST/'vendor/fonts.css').write_text(css)
+ except Exception as e:
+  print('Font bundle unavailable; using device serif fallback:',e,flush=True)
+  (DEST/'vendor/fonts.css').write_text("/* Device font fallback: no network requests. */")
 def capture():
  if DEST.exists():shutil.rmtree(DEST)
  DEST.mkdir(parents=True)
@@ -39,13 +66,17 @@ def capture():
   with zipfile.ZipFile(SNAP) as z:
    if any(pathlib.PurePosixPath(n).is_absolute() or '..' in pathlib.PurePosixPath(n).parts for n in z.namelist()):raise RuntimeError('Unsafe snapshot')
    z.extractall(DEST)
-  print('Using saved snapshot, no Netlify requests',flush=True)
+  verify_source()
+  print('Using verified V189 snapshot, no Netlify requests',flush=True)
   return
  batch(['index.html','manifest.json','release.json','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png','atualizar.html','js/principal.js','js/extra-4.js','js/desafios-v170.js','js/sessoes-v178.js'])
  index=(DEST/'index.html').read_text()
  release=json.loads((DEST/'release.json').read_text())
- if int(release['version'])<184:raise RuntimeError('Published source too old for compatibility patches')
+ if int(release['version'])!=189:raise RuntimeError('Expected published V189, got '+str(release['version']))
  scripts=set(re.findall(r'(?:src|href)=["\']((?:js|css)/[A-Za-z0-9_.-]+\.(?:js|css))',index))
+ scripts.update('css/'+x for x in 'acabamento-v141.css arsenal.css cinematics.css dados.css desafios-v170.css dice3d.css ficha-v12.css grimorio.css home-v27.css icones-v142.css iniciativa.css login-v186.css omega-arsenal.css ornamentos.css pagina-magia.css pericias.css recursos-arcanos.css rosto.css rules-ii.css sessoes-v178.css test-requests.css'.split())
+ scripts.update('css/estilos-'+str(i)+'.css' for i in range(1,21))
+ scripts.update('js/'+x for x in 'carregamento.js cinematics.js desafios-v170.js dice3d.js extra-1.js extra-10.js extra-2.js extra-3.js extra-4.js extra-5.js extra-6.js extra-8.js extra-9.js icones-v142.js inicio.js principal.js rules-ii.js sessoes-v178.js'.split())
  batch(scripts-set(str(p.relative_to(DEST)) for p in DEST.rglob('*') if p.is_file()))
  source='\n'.join(p.read_text(errors='ignore') for folder in ['js','css'] for p in (DEST/folder).glob('*') if p.is_file())
  stems=set(re.findall(r'img/circulos-svg/([\w-]+)\.svg',source))
@@ -67,6 +98,8 @@ def capture():
  names.update(f'img/nexus/growth-{i}-{j}.webp' for i in range(6) for j in range(1,7))
  names.update(f'img/nexus/whole-{i}-{j}.webp' for i in range(6) for j in range(7))
  batch(names|set(VENDOR))
+ verify_source()
+ capture_fonts()
  # Reject changes to the published release during capture.
  before=(DEST/'release.json').read_bytes()
  download('release.json')
@@ -84,7 +117,7 @@ def finish():
  if 'v189-quick' not in s:
   end=s.rfind('})();')
   if end<0 or s[end+5:].strip():raise RuntimeError('Unrecognized main script')
-  s=s[:end]+'\n'+(ROOT/'tools/v189-addon.js').read_text()+'\n'+s[end:]
+  raise RuntimeError('V189 must already contain its native spell shortcuts')
  for name,url in VENDOR.items():s=s.replace(url,name)
  s=s.replace('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/','vendor/')
  # Remove the legacy Reverso box only when its complete known anchors exist.
@@ -98,14 +131,17 @@ def finish():
  # Modules already live inside the main lexical scope.
  h=re.sub(r'<script\b[^>]*\bsrc=["\']js/(?:desafios-v170|sessoes-v178)\.js[^"\']*["\'][^>]*>\s*</script>','',h,flags=re.I)
  h=h.replace(VENDOR['vendor/supabase.js'],'vendor/supabase.js')
+ h=re.sub(r'<link\b[^>]*href=["\']https://(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)[^"\']*["\'][^>]*>','',h,flags=re.I)
+ h=h.replace('</head>','<link rel="stylesheet" href="vendor/fonts.css"></head>',1)
  h=re.sub(r'(name="erykilish-release"\s+content=")\d+(")',r'\g<1>189\2',h)
  idx.write_text(h)
  # The Android package is versioned by APK; don't install a remote PWA service worker.
  ini=DEST/'js/inicio.js'
  if ini.exists():
   t=ini.read_text()
-  t=re.sub(r'(const version\s*=\s*\d+\s*,\s*sw\s*=\s*navigator\.serviceWorker)',r"if(location.pathname.startsWith('/__eryapp__/'))return;\n \1",t,count=1)
-  ini.write_text(t)
+  anchor='// V180 — release checks independent of the service worker'
+  if anchor not in t:raise RuntimeError('Update notifier marker missing')
+  ini.write_text(t.split(anchor,1)[0]+'\n// Android: version fixed by installed APK; no web update polling.\n')
  # Even old worker registrations receive an inert local worker.
  (DEST/'sw.js').write_text("self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()));")
  (DEST/'release.json').write_text('{"version":189,"label":"V189 Android"}')
