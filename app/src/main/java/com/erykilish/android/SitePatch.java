@@ -32,17 +32,22 @@ final class SitePatch {
         return new String(out.toByteArray(),StandardCharsets.UTF_8);
     }
     WebResourceResponse intercept(Uri uri){
-        if(!allowed(uri)||!"/js/principal.js".equals(uri.getPath()))return null;
+        if(!allowed(uri))return null;
+        boolean rail="/js/extra-4.js".equals(uri.getPath());
+        if(!rail&&!"/js/principal.js".equals(uri.getPath()))return null;
         HttpURLConnection c=null;
         try{
             c=(HttpURLConnection)new URL(uri.toString()).openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);c.setRequestProperty("Accept-Encoding","identity");c.setRequestProperty("Cache-Control","no-cache");
             if(c.getResponseCode()!=200)return null;
             String script;try(InputStream in=c.getInputStream()){script=read(in,8*1024*1024);}
-            String result=patch(script);
+            String result=rail?patchRail(script):patch(script);
             Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");headers.put("X-Content-Type-Options","nosniff");
             return new WebResourceResponse("application/javascript","UTF-8",200,"OK",headers,new ByteArrayInputStream(result.getBytes(StandardCharsets.UTF_8)));
         }catch(Exception e){android.util.Log.w("EryFX","Using unmodified site",e);return null;}
         finally{if(c!=null)c.disconnect();}
+    }
+    static String patchRail(String source){
+        return source.replace("if(k==='v170'||k==='sessions178'){e.preventDefault();e.stopPropagation();mzAct(k,t);}else by[k].click();","by[k].click();");
     }
     String patch(String source){
         if(source.contains("Erykilish native FX bridge v1"))return source;
