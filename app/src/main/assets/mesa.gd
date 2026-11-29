@@ -150,12 +150,16 @@ func _ready() -> void:
 	root.add_child(info)
 	var row := HBoxContainer.new()
 	root.add_child(row)
-	add_button(row,"Câmera",func(): top = not top; update_camera())
+	add_button(row,"Câmera",toggle_camera)
 	add_button(row,"Cárcere",cast_clock)
 	add_button(row,"Reverso",cast_ghosts)
 	add_button(row,"Voltar",func(): get_tree().quit())
 	add_button(row,"FPS reset",reset_fps)
 	reset_fps()
+
+func toggle_camera() -> void:
+	top = not top
+	update_camera()
 
 func update_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
