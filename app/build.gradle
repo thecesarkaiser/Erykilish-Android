@@ -6,8 +6,8 @@ android {
         applicationId 'com.erykilish.android.fx'
         minSdk 26
         targetSdk 34
-        versionCode 8
-        versionName '0.8-local-v189'
+        versionCode 9
+        versionName '0.9-local-v190'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
