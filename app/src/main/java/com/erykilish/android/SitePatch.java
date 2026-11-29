@@ -87,6 +87,9 @@ final class SitePatch {
           +" }\n if(h186.has('error')||h186.has('error_code')){history.replaceState(history.state,'',location.pathname+location.search);showLogin('Link inválido ou expirado. Solicite um novo.');return;}\n";
         String patched=s.substring(0,a)+login186+"\n"+s.substring(b);
         patched=patched.replace(hook,hook+recovery);
+        patched=patched.replace("let un=(user.email||'').split('@')[0];","let un=user.user_metadata?.username||(user.email||'').split('@')[0];");
+        patched=patched.replace("ME={id:user.id,username:un||'Jogador'};","ME={id:user.id,username:un||'Jogador',email:user.email||''};");
+
         return patched;
     }
 }
