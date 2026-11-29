@@ -41,28 +41,53 @@ jobs:
       - name: Instalar dependências
         working-directory: desktop
         run: npm install --no-audit --no-fund
-      - name: Gerar executável portátil Windows x64
+      - name: Gerar pasta Windows x64 pronta para abrir
         working-directory: desktop
-        run: npm run dist
-      - name: Testar aplicativo com rede externa bloqueada
+        run: |
+          npm run dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $out = Resolve-Path 'dist/win-unpacked'
+          @'
+          @echo off
+          start "" "%~dp0Erykilish.exe" --safe-gpu
+          '@ | Set-Content -Encoding ascii "$out/Iniciar-em-modo-compatibilidade.cmd"
+          @'
+          ERYKILISH DESKTOP 0.1.1 / V189
+          Extraia TODO o ZIP para uma pasta normal antes de abrir Erykilish.exe.
+          Mantenha as DLLs e a pasta resources ao lado do EXE.
+          Se houver problema gráfico, feche o aplicativo e abra Iniciar-em-modo-compatibilidade.cmd.
+          Se continuar, o registro startup.log fica na pasta de dados do aplicativo em %APPDATA%\erykilish-desktop (ou %APPDATA%\Erykilish).
+          Não desative seu antivírus. A versão de teste ainda não tem assinatura digital.
+          '@ | Set-Content -Encoding utf8 "$out/LEIA-ME.txt"
+      - name: Testar o EXE que será entregue, sem rede externa
         working-directory: desktop
         run: |
           $exe = Resolve-Path 'dist/win-unpacked/Erykilish.exe'
-          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test','--enable-logging=stderr' -PassThru -Wait -RedirectStandardOutput "$PWD/smoke.log" -RedirectStandardError "$PWD/smoke-error.log"
+          $env:ERY_SMOKE_SCREENSHOT = "$PWD/smoke.png"
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test','--enable-logging=stderr' -PassThru -RedirectStandardOutput "$PWD/smoke.log" -RedirectStandardError "$PWD/smoke-error.log"
+          if (-not $p.WaitForExit(65000)) {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            throw 'A janela não iniciou dentro do limite'
+          }
+          $log = Join-Path $env:TEMP "erykilish-smoke-$($p.Id)/startup.log"
+          if (Test-Path $log) { Copy-Item $log "$PWD/startup.log"; Get-Content "$PWD/startup.log" }
           Get-Content smoke.log,smoke-error.log
           if ($p.ExitCode -ne 0) { throw "Falha smoke: $($p.ExitCode)" }
-          if (-not (Test-Path 'dist/Erykilish-V189-Windows-x64.exe')) { throw 'EXE ausente' }
-          Get-FileHash 'dist/Erykilish-V189-Windows-x64.exe' -Algorithm SHA256 | Format-List
+          if (-not (Test-Path 'smoke.png')) { throw 'Teste sem captura da interface' }
+          if (-not (Test-Path 'dist/win-unpacked/resources/site/index.html')) { throw 'Interface local ausente' }
+          Get-FileHash $exe -Algorithm SHA256 | Format-List
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-V189-Windows-x64
-          path: desktop/dist/Erykilish-V189-Windows-x64.exe
+          name: Erykilish-V189-Windows-x64-0.1.1
+          path: desktop/dist/win-unpacked/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Desktop-smoke-logs
+          name: Desktop-diagnostico-0.1.1
           path: |
             desktop/smoke.log
             desktop/smoke-error.log
+            desktop/startup.log
+            desktop/smoke.png
           if-no-files-found: ignore
