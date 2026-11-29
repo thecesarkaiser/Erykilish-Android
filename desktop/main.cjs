@@ -50,7 +50,7 @@ async function create(){
    await Promise.race([win.loadURL(HOME),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('tempo limite')),25000);})]);
    log('Documento local carregado');
   }catch(e){
-   log('Falha de carregamento local: '+(e.code||e.message==='tempo limite'?'tempo limite ou erro de navegação':'erro de inicialização'));
+   log('Falha de carregamento local: '+(e.code|| (e.message==='tempo limite'?'tempo limite':'erro de navegação')));
    if(SMOKE)throw e;
    if(!win.isDestroyed()){win.webContents.stop();await win.loadURL(failed());}
   }finally{clearTimeout(timer);opening=false;}
@@ -65,6 +65,9 @@ async function create(){
  if(!SMOKE)win.maximize();
  if(SMOKE){
   try{
+   const loginVisible=()=>win.webContents.executeJavaScript("(()=>{const q=document.querySelector('#sLogin');return !!q&&q.getBoundingClientRect().height>0&&getComputedStyle(q).visibility!=='hidden'&&getComputedStyle(q).display!=='none'})()");
+   const until=Date.now()+12000;while(!(await loginVisible())&&Date.now()<until)await new Promise(r=>setTimeout(r,300));
+   if(!(await loginVisible()))throw Error('Login não ficou visível');
    for(const [w,h] of [[1366,768],[1920,1080],[1024,768]]){
     win.setContentSize(w,h);await new Promise(r=>setTimeout(r,350));
     const v=await win.webContents.executeJavaScript("(async()=>{const q=document.querySelector('#sLogin');return {login:!!q,eye:!!document.querySelector('[data-lgshow]'),release:document.querySelector('meta[name=erykilish-release]')?.content,desktop:document.documentElement.classList.contains('ery-desktop'),script:!!window.supabase,overflow:document.documentElement.scrollWidth>innerWidth+2,local:await fetch('release.json').then(r=>r.json()).then(r=>r.version)}})()");
