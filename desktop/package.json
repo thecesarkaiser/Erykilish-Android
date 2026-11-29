@@ -1,13 +1,13 @@
 {
   "name": "erykilish-desktop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Erykilish RPG — V189 para Windows",
   "author": "Erykilish",
   "main": "main.cjs",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable --x64 --publish never"
+    "dist": "electron-builder --win --dir --x64 --publish never"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -31,19 +31,7 @@
       }
     ],
     "win": {
-      "icon": "site/icon-512.png",
-      "target": [
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "Erykilish-V189-Windows-x64.${ext}"
-    },
-    "portable": {
-      "requestExecutionLevel": "user"
+      "icon": "site/icon-512.png"
     }
   }
 }
