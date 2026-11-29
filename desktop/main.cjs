@@ -1,0 +1,56 @@
+'use strict';
+const {app,BrowserWindow,session,net,Menu,shell,dialog}=require('electron');
+const fs=require('node:fs/promises'),path=require('node:path');
+const SITE='https://fichaery.netlify.app',HOME=SITE+'/__erydesktop__/index.html';
+const SMOKE=process.argv.includes('--smoke-test');
+let win;
+const root=path.resolve(app.isPackaged?path.join(process.resourcesPath,'site'):path.join(__dirname,'site'));
+const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg','.woff2':'font/woff2','.woff':'font/woff','.ico':'image/x-icon','.mp3':'audio/mpeg','.ogg':'audio/ogg','.mp4':'video/mp4','.wasm':'application/wasm','.pdf':'application/pdf'};
+const local=u=>{try{return new URL(u).origin===SITE;}catch{return false;}};
+function error(status){return new Response('Arquivo local indisponível',{status,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});}
+async function serve(req,ses){
+ const url=new URL(req.url);
+ if(url.origin!==SITE){if(SMOKE)return error(503);return ses.fetch(req,{bypassCustomProtocolHandlers:true});}
+ if(!['GET','HEAD'].includes(req.method))return error(405);
+ try{
+  let name=decodeURIComponent(url.pathname).replace(/^\/__erydesktop__\//,'').replace(/^\//,'')||'index.html';
+  if(name.includes('\\')||name.includes('\0')||name.split('/').some(x=>x==='..'||x==='.')||name.includes(':'))return error(403);
+  const file=path.resolve(root,name);if(!file.startsWith(root+path.sep))return error(403);
+  const info=await fs.stat(file);if(!info.isFile())return error(404);
+  const headers={'content-type':types[path.extname(file).toLowerCase()]||'application/octet-stream','cache-control':'no-store','x-content-type-options':'nosniff','content-length':String(info.size)};
+  return new Response(req.method==='HEAD'?null:await fs.readFile(file),{status:200,headers});
+ }catch{return error(404);}
+}
+function openExternal(u){try{const url=new URL(u);if(url.protocol==='https:'&&!url.username&&!url.password&&!local(u))shell.openExternal(url.href).catch(()=>{});}catch{}}
+async function create(){
+ const ses=session.fromPartition(SMOKE?'desktop-smoke':'persist:erykilish-desktop');
+ ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+ ses.setPermissionCheckHandler(()=>false);
+ await ses.clearStorageData({storages:['serviceworkers','cachestorage']});
+ ses.protocol.handle('https',req=>serve(req,ses));
+ win=new BrowserWindow({width:1440,height:900,minWidth:900,minHeight:620,backgroundColor:'#0b0a0e',title:'Erykilish · V189',icon:path.join(root,'icon-512.png'),show:!SMOKE,autoHideMenuBar:true,webPreferences:{session:ses,nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,webviewTag:false,spellcheck:false,backgroundThrottling:true}});
+ win.webContents.setWindowOpenHandler(({url})=>{openExternal(url);return {action:'deny'};});
+ win.webContents.on('will-navigate',(e,url)=>{if(!local(url)){e.preventDefault();openExternal(url);}});
+ win.webContents.on('will-redirect',(e,url)=>{if(!local(url))e.preventDefault();});
+ win.webContents.on('will-attach-webview',e=>e.preventDefault());
+ win.webContents.on('render-process-gone',(_e,d)=>{if(SMOKE){console.error(d.reason);app.exit(1);}});
+ const menu=Menu.buildFromTemplate([{label:'Erykilish',submenu:[{label:'Tela cheia',accelerator:'F11',click:()=>win?.setFullScreen(!win.isFullScreen())},{label:'Recarregar interface',accelerator:'Ctrl+R',click:()=>win?.webContents.reload()},{type:'separator'},{role:'quit',label:'Sair'}]},{label:'Visualização',submenu:[{role:'resetZoom',label:'Tamanho original'},{role:'zoomIn',label:'Aumentar interface'},{role:'zoomOut',label:'Diminuir interface'}]}]);Menu.setApplicationMenu(menu);
+ await win.loadURL(HOME);
+ if(!SMOKE)win.maximize();
+ if(SMOKE){
+  try{
+   for(const [w,h] of [[1366,768],[1920,1080],[1024,768]]){
+    win.setContentSize(w,h);await new Promise(r=>setTimeout(r,350));
+    const v=await win.webContents.executeJavaScript("(async()=>{const q=document.querySelector('#sLogin');return {login:!!q,eye:!!document.querySelector('[data-lgshow]'),release:document.querySelector('meta[name=erykilish-release]')?.content,desktop:document.documentElement.classList.contains('ery-desktop'),script:!!window.supabase,overflow:document.documentElement.scrollWidth>innerWidth+2,local:await fetch('release.json').then(r=>r.json()).then(r=>r.version)}})()");
+    console.log('SMOKE',w,h,JSON.stringify(v));if(!v.login||!v.eye||v.release!=='189'||!v.desktop||!v.script||v.overflow||v.local!==189)throw Error('Desktop smoke test failed');
+   }
+   app.exit(0);
+  }catch(e){console.error(e);app.exit(1);}
+ }
+}
+if(SMOKE){app.setPath('userData',path.join(app.getPath('temp'),'erykilish-smoke-'+process.pid));setTimeout(()=>app.exit(1),45000).unref();}
+if(!app.requestSingleInstanceLock())app.quit();else{
+ app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
+ app.whenReady().then(create).catch(e=>{console.error(e);if(!SMOKE)dialog.showErrorBox('Erykilish','Não foi possível abrir a interface local.');app.exit(1);});
+ app.on('window-all-closed',()=>app.quit());
+}
