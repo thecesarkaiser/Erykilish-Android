@@ -1,16 +1,23 @@
-name: Compilar APK de teste
+name: Compilar Erykilish FX (OpenGL)
 on:
   workflow_dispatch:
   push:
+    branches: [native-fx-opengl]
+  pull_request:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: opengl-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,12 +25,35 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Instalar SDK Android
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Compilar
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Validar scripts de integração
+        run: |
+          node --check app/src/main/assets/ery-fx.js
+          node --check app/src/main/assets/v184-3d-lite.js
+      - name: Obter ícone original do site
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/res/drawable-nodpi
+          curl -fL --retry 3 --max-time 30 https://fichaery.netlify.app/icon-512.png -o /tmp/erykilish-icon.png
+          python3 -c 'import struct; d=open("/tmp/erykilish-icon.png","rb").read(); assert d[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",d[16:24])==(512,512)'
+          cp /tmp/erykilish-icon.png app/src/main/res/drawable-nodpi/erykilish.png
+          rm app/src/main/res/drawable/erykilish.xml
+      - name: Compilar APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Conferir pacote
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" > /tmp/ery-apk-list
+          grep -q 'assets/ery-fx.js' /tmp/ery-apk-list
+          grep -q 'assets/v184-3d-lite.js' /tmp/ery-apk-list
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
+          cp "$APK" Erykilish-FX-0.3.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-Android-prototipo
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Erykilish-FX-0.3
+          path: Erykilish-FX-0.3.apk
           if-no-files-found: error
