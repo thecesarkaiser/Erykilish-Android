@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [native-fx-opengl]
-    paths: ['tools/build-request.txt']
+    paths: ['tools/build-request.txt', '.github/workflows/android.yml']
 permissions:
   contents: write
 concurrency:
