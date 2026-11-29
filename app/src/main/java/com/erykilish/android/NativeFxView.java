@@ -76,10 +76,12 @@ final class NativeFxView extends TextureView implements TextureView.SurfaceTextu
         "float u=clamp((t-.05),0.0,1.0);float hand=-1.02-pow(1.0-u,3.0)*9.42478;"+
         "float s=sin(hand),c=cos(hand);vec2 q=vec2(c*p.x+s*p.y,-s*p.x+c*p.y);"+
         "float needle=band(q.y,0.016)*step(-.2,q.x)*step(q.x,1.0)*(1.0-smoothstep(4.4,4.9,t));"+
+        "float trail=0.0;float span=0.74*(1.0-u)*(1.0-u);for(int i=1;i<=3;i++){float k=float(i);float h=hand-span*k/3.0;vec2 q2=vec2(cos(h)*p.x+sin(h)*p.y,-sin(h)*p.x+cos(h)*p.y);trail+=band(q2.y,0.012)*step(0.13,q2.x)*step(q2.x,.96)*span*(1.0-k/4.0)*.35;}"+
+        "float shards=(1.0-open)*band(r-1.04-0.055*sin(floor(t*9.0)+a*11.0),0.012)*step(.80,cos(a*31.0+floor(t*9.0)));"+
         "float flash=band(r-(1.0+0.5*clamp((t-1.05)/.5,0.0,1.0)),0.009)*step(1.05,t)*(1.0-smoothstep(1.05,1.55,t));"+
-        "float pool=0.14*exp(-3.2*r*r);float glow=0.20*exp(-22.0*abs(r-1.0))*open;"+
+        "float breathe=0.90+0.10*sin(t*5.0);float pool=0.17*exp(-3.2*r*r);float glow=0.28*exp(-18.0*abs(r-1.0))*open*breathe;"+
         "float white=clamp((tick+major)*open+needle+flash+band(r,0.035),0.0,1.0);"+
-        "float alpha=clamp((ring*0.83+pool+glow+white*0.8)*fade,0.0,1.0);"+
+        "float alpha=clamp((ring*0.83+pool+glow+white*0.8+trail+shards*.22)*fade,0.0,1.0);"+
         "vec3 color=mix(vec3(0.247,0.757,0.69),vec3(.84,1.0,.97),white);gl_FragColor=vec4(color*alpha,alpha);}";
     private final class Loop extends Thread {
         final SurfaceTexture texture;volatile int w,h;volatile boolean stop;
