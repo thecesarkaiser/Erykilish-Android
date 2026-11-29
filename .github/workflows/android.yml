@@ -2,15 +2,30 @@ name: Compilar APK de teste
 on:
   workflow_dispatch:
   push:
+    branches: [main, native-godot-prototype]
+  pull_request:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: android-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: base
+            revision: '3c13099d78040bcc5894af9a1abc7fcd6ae82de6'
+          - variant: native
+            revision: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.revision }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,12 +33,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Instalar SDK Android
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Conferir SDK Android
+        run: |
+          command -v sdkmanager
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -d "$ANDROID_HOME/build-tools/35.0.0"
+      - name: Validar script Godot (sem GPU)
+        if: matrix.variant == 'native'
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          G=/tmp/godot-bin/Godot_v4.4.1-stable_linux.x86_64
+          chmod +x "$G"
+          mkdir -p /tmp/erykilish-godot-check
+          cp app/src/main/assets/{project.godot,main.tscn,mesa.gd} /tmp/erykilish-godot-check/
+          "$G" --headless --path /tmp/erykilish-godot-check --script res://mesa.gd --check-only
+          timeout 45s "$G" --headless --path /tmp/erykilish-godot-check --quit-after 90 > /tmp/godot-smoke.log 2>&1 || { cat /tmp/godot-smoke.log; exit 1; }
+          cat /tmp/godot-smoke.log
+          if grep -q 'SCRIPT ERROR' /tmp/godot-smoke.log; then exit 1; fi
       - name: Compilar
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verificar APK
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -tq "$APK"
+          if [ "${{ matrix.variant }}" = native ]; then
+            unzip -Z1 "$APK" > /tmp/apk-entries
+            grep -q 'assets/project.godot' /tmp/apk-entries
+            grep -q 'assets/mesa.gd' /tmp/apk-entries
+            grep -q 'lib/arm64-v8a/libgodot_android.so' /tmp/apk-entries
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-Android-prototipo
+          name: Erykilish-${{ matrix.variant }}-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
