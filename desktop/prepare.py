@@ -1,5 +1,5 @@
 """Prepare desktop from the exact source snapshot saved by Android CI. No Netlify access."""
-import pathlib,sys,shutil,re,json,hashlib,zipfile
+import pathlib,sys,shutil,re,json,hashlib,zipfile,subprocess
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import bundle_site as base
@@ -27,9 +27,16 @@ for p in ['js/principal.js','index.html']:
 def html(s):
  s=re.sub(r'<link\b[^>]*href=["\']https://(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)[^"\']*["\'][^>]*>','',s,flags=re.I)
  s=re.sub(r'<script\b[^>]*\bsrc=["\']js/(?:desafios-v170|sessoes-v178)\.js[^"\']*["\'][^>]*>\s*</script>','',s,flags=re.I)
+ s=s.replace('<head>','<head><base href="/">',1)
  s=s.replace('</body>','<link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="desktop.css"><script src="desktop.js"></script></body>',1)
+ s=s.replace('<body class="sp-wait">','<body>',1)
  return s
 edit('index.html',html)
+# Remove the web splash's fixed 1.5s minimum and load-event dependency.
+(D/'js/carregamento.js').write_text("(()=>{const done=()=>{document.body.classList.remove('sp-wait');document.getElementById('splash')?.remove()};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',done,{once:true});else done()})();",encoding='utf-8')
+# Existing splash should not cover a fully loaded login.
+(D/'css/estilos-8.css').write_text((D/'css/estilos-8.css').read_text(encoding='utf-8')+'\n#splash{display:none!important}body.sp-wait>*:not(#splash){opacity:1!important}\n',encoding='utf-8')
+subprocess.run([sys.executable,str(ROOT/'desktop'/'prepare-icons.py'),str(D)],check=True)
 edit('js/inicio.js',lambda s:s.split('// V180 — release checks independent of the service worker',1)[0]+'\n// Desktop: no web release polling.\n')
 (D/'sw.js').write_text("self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()));",encoding='utf-8')
 for f in ['desktop.css','desktop.js']:shutil.copy2(ROOT/'desktop'/f,D/f)
