@@ -1,0 +1,68 @@
+name: Erykilish Desktop Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [desktop-windows-v189]
+    paths:
+      - '.github/workflows/desktop-windows.yml'
+      - 'desktop/build-request.txt'
+permissions:
+  contents: read
+concurrency:
+  group: desktop-windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preparar V189 local
+        run: |
+          python desktop/prepare.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check desktop/main.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check desktop/site/desktop.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --check desktop/site/js/principal.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Instalar dependências
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Gerar executável portátil Windows x64
+        working-directory: desktop
+        run: npm run dist
+      - name: Testar aplicativo com rede externa bloqueada
+        working-directory: desktop
+        run: |
+          $exe = Resolve-Path 'dist/win-unpacked/Erykilish.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test','--enable-logging=stderr' -PassThru -Wait -RedirectStandardOutput "$PWD/smoke.log" -RedirectStandardError "$PWD/smoke-error.log"
+          Get-Content smoke.log,smoke-error.log
+          if ($p.ExitCode -ne 0) { throw "Falha smoke: $($p.ExitCode)" }
+          if (-not (Test-Path 'dist/Erykilish-V189-Windows-x64.exe')) { throw 'EXE ausente' }
+          Get-FileHash 'dist/Erykilish-V189-Windows-x64.exe' -Algorithm SHA256 | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Erykilish-V189-Windows-x64
+          path: desktop/dist/Erykilish-V189-Windows-x64.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Desktop-smoke-logs
+          path: |
+            desktop/smoke.log
+            desktop/smoke-error.log
+          if-no-files-found: ignore
