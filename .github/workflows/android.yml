@@ -51,9 +51,9 @@ jobs:
           grep -q 'assets/ery-fx.js' /tmp/ery-apk-list
           grep -q 'assets/v184-3d-lite.js' /tmp/ery-apk-list
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.3.apk
+          cp "$APK" Erykilish-FX-0.4.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.3
-          path: Erykilish-FX-0.3.apk
+          name: Erykilish-FX-0.4
+          path: Erykilish-FX-0.4.apk
           if-no-files-found: error
