@@ -1,13 +1,22 @@
 """Prepare desktop from the exact source snapshot saved by Android CI. No Netlify access."""
-import pathlib,sys,shutil,re,json
+import pathlib,sys,shutil,re,json,hashlib,zipfile
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 import bundle_site as base
 if not base.SNAP.is_file():raise SystemExit('Verified V189 snapshot missing: refusing to download from Netlify.')
-base.capture()
 D=ROOT/'desktop'/'site'
 if D.exists():shutil.rmtree(D)
-shutil.copytree(base.DEST,D)
+D.mkdir(parents=True)
+with zipfile.ZipFile(base.SNAP) as z:
+ for name in z.namelist():
+  p=pathlib.PurePosixPath(name)
+  if p.is_absolute() or '..' in p.parts or '\\' in name or ':' in name:raise SystemExit('Unsafe snapshot path')
+ z.extractall(D)
+names=base.ROOT_FILES+[p.relative_to(D).as_posix() for folder in ('js','css','img') for p in (D/folder).rglob('*') if p.is_file()]
+h=hashlib.sha256()
+for n in sorted(names):h.update(n.encode()+b'\0'+hashlib.sha256((D/n).read_bytes()).digest())
+if len(names)!=816 or h.hexdigest()!=base.EXPECTED:raise SystemExit('V189 snapshot integrity failed: '+h.hexdigest())
+print('V189 exact: 816 runtime files verified')
 def edit(p,fn):
  p=D/p;s=p.read_text(encoding='utf-8');p.write_text(fn(s),encoding='utf-8')
 for p in ['js/principal.js','index.html']:
