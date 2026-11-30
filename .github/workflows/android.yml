@@ -1,4 +1,5 @@
 name: Compilar Erykilish FX (Release)
+# Primeira compilação com assinatura permanente configurada.
 on:
   workflow_dispatch:
   push:
