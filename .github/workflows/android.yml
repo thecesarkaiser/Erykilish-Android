@@ -1,5 +1,5 @@
 name: Compilar Erykilish FX (Release)
-# Nova execução após conferência dos Secrets do repositório.
+# Nova execução após correção do local de cadastro da assinatura.
 on:
   workflow_dispatch:
   push:
