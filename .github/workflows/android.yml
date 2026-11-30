@@ -1,5 +1,5 @@
 name: Compilar Erykilish FX (Release)
-# Primeira compilação com assinatura permanente configurada.
+# Nova execução após conferência dos Secrets do repositório.
 on:
   workflow_dispatch:
   push:
@@ -20,8 +20,20 @@ jobs:
           SIGNING_BUNDLE: ${{ secrets.ERY_ANDROID_SIGNING_BUNDLE }}
           CERT_SHA256: ${{ vars.ERY_ANDROID_CERT_SHA256 }}
         run: |
-          test -n "$SIGNING_BUNDLE" || { echo "::error::Configure o Secret ERY_ANDROID_SIGNING_BUNDLE"; exit 1; }
-          [[ "$CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "::error::Configure a variável ERY_ANDROID_CERT_SHA256"; exit 1; }
+          missing=0
+          if [[ -z "$SIGNING_BUNDLE" ]]; then
+            echo "::error::Secret de repositório ERY_ANDROID_SIGNING_BUNDLE indisponível nesta execução"
+            missing=1
+          else
+            echo "Secret de assinatura disponível (valor protegido)."
+          fi
+          if [[ ! "$CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Variável de repositório ERY_ANDROID_CERT_SHA256 ausente ou inválida"
+            missing=1
+          else
+            echo "Variável do certificado disponível e com formato válido."
+          fi
+          exit "$missing"
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
