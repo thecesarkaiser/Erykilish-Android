@@ -42,75 +42,68 @@
  setInterval(()=>{if(active&&(!MZ?.cv?.isConnected||!eligible(MZ,MZ.cx)||!MZ.sfx?.some(e=>e.a?.sp===61)))clear();},180);
 })();
 
-// V0.4: compositor-only shared-sigil transition, scoped to the original book UI.
+// V192: continuous shared sigil; keep both endpoints alive until the final handoff.
 ;(()=>{
  if(typeof grMorph!=='function'||typeof grRect!=='function'||typeof mzSpells!=='function')return;
- const style=document.createElement('style');
- style.textContent=`
- #mzgr.eryMorphFast .gr-wrap {will-change:opacity}
- #mzgr.eryMorphFast .gr-bloom-pending {opacity:0!important}
- #mzgr.eryMorphFast .at-sigil :is(.sr-art,.sr-ring),
- #mzgr.eryMorphFast .sr-circle :is(.sr-art,.sr-ring) {filter:none!important}
- #mzgr.eryMorphFast .gr-ghostwrap {contain:layout paint}
- .eryMorphFastLayer .gr-morph-stage {will-change:transform;transform-origin:0 0}
- .eryMorphFastLayer .gr-morph-stage > :is(svg,img) {filter:none!important}
- `;
- (document.head||document.documentElement).appendChild(style);
- const raf=()=>new Promise(r=>requestAnimationFrame(r));
- const ease='cubic-bezier(.22,.75,.25,1)';
+ const style=document.createElement('style');style.textContent=
+ '#mzgr.eryMorph192 .gr-wrap{pointer-events:none!important}'+
+ '#mzgr.eryMorph192 .gr-ghostwrap{pointer-events:none!important}'+
+ '.gr-morph-layer.eryMorph192Layer{isolation:isolate}'+
+ '.eryMorph192Layer .gr-morph-stage{transform-origin:0 0;will-change:transform}'+
+ '.eryMorph192Layer .gr-morph-stage > :is(svg,img){transform:none!important;scale:1!important;translate:none!important;animation:none!important;transition:none!important;object-fit:contain;opacity:1}';
+ document.head.append(style);
+ const frame=()=>new Promise(r=>requestAnimationFrame(r)),ease='cubic-bezier(.22,.75,.25,1)';
+ const ready=el=>el?.tagName==='IMG'&&el.decode?Promise.race([el.decode().catch(()=>{}),new Promise(r=>setTimeout(r,180))]):Promise.resolve();
+ const artCopy=(node,css)=>{const el=node.cloneNode(true);el.removeAttribute('id');el.setAttribute('aria-hidden','true');Object.assign(el.style,{color:css.color,filter:css.filter,opacity:'1',visibility:'visible',pointerEvents:'none'});return el;};
+ const visual=node=>{const c=getComputedStyle(node);return {color:c.color,filter:c.filter};};
  grMorph=async function(root,m,id,opening,source){
   if(!root||root._lifting||root._turning)return;
   const change=()=>{m.gb=opening?id:0;m.gFl='';m.gEnter=0;mzSpells();};
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||!source?.animate){change();return;}
-  root._lifting=true;root.classList.add('gr-morphing','eryMorphFast');
-  let oldWrap=source.closest('.gr-wrap'),newWrap,destination,layer,ghostBackdrop,stage;
-  const anims=[],pending=[];
-  const animate=(el,frames,duration,delay=0)=>{const a=el.animate(frames,{duration,delay,easing:ease,fill:'both'});anims.push(a);return a;};
-  const wait=(aa,ms)=>Promise.race([Promise.allSettled(aa.map(a=>a.finished)),new Promise(r=>setTimeout(r,ms+80))]);
-  const peripheral=w=>[...w.querySelectorAll('.sr-upper,.sr-lower,.sr-col,.sr-aura,.sr-rib,.sr-base,.sr-pt,.sr-rp,.sr-hint')];
+  const before=grRect(source),oldWrap=source.closest('.gr-wrap'),oldRect=grRect(oldWrap),oldSc=root.querySelector('.gr-sc');
+  if(!before||!oldRect||!oldSc){change();return;}
+  const oldVisual=visual(source),oldBg=getComputedStyle(oldSc).background;
+  const animations=[];let newWrap,destination,layer,backdrop,stage,from,to,parts=[],swapped=false;
+  const animate=(el,frames,duration,delay=0)=>{const a=el.animate(frames,{duration,delay,fill:'both',easing:ease});animations.push(a);return a;};
+  const wait=(a,ms)=>{let timer;return Promise.race([Promise.allSettled(a.map(x=>x.finished)),new Promise(r=>{timer=setTimeout(r,ms+120);})]).finally(()=>clearTimeout(timer));};
+  root._lifting=true;root.classList.add('gr-morphing','eryMorph192');
   try{
-   const before=grRect(source),oldRect=grRect(oldWrap),oldColour=getComputedStyle(source).color;
-   const oldBackground=getComputedStyle(root.querySelector('.gr-sc')).background;
-   root._morphRender=true;try{change();}finally{root._morphRender=false;}
+   layer=document.createElement('div');layer.className='gr-morph-layer eryMorph192Layer';layer.setAttribute('aria-hidden','true');
+   stage=document.createElement('div');stage.className='gr-morph-stage';from=artCopy(source,oldVisual);stage.append(from);layer.append(stage);
+   Object.assign(stage.style,{left:before.left+'px',top:before.top+'px',width:before.width+'px',height:before.height+'px'});
+   document.body.append(layer);
+   root._morphRender=true;try{change();swapped=true;}finally{root._morphRender=false;}
    newWrap=root.querySelector('.gr-wrap');destination=opening?grArt(newWrap?.querySelector('.sr-circle')):grBookArt(root,id);
    const after=grRect(destination);
-   if(!before||!oldRect||!after||!newWrap||newWrap===oldWrap)return;
-   oldWrap.classList.add('gr-ghostwrap');
+   if(!after||!newWrap||newWrap===oldWrap)return;
+   const targetVisual=visual(destination);to=artCopy(destination,targetVisual);to.style.opacity='0';
+   oldWrap.classList.add('gr-ghostwrap');oldWrap.inert=true;
    Object.assign(oldWrap.style,{position:'fixed',left:oldRect.left+'px',top:oldRect.top+'px',width:oldRect.width+'px',height:oldRect.height+'px',maxWidth:'none',maxHeight:'none',margin:'0',pointerEvents:'none',zIndex:'3'});
-   ghostBackdrop=document.createElement('div');ghostBackdrop.className='gr-morph-backdrop';ghostBackdrop.style.background=oldBackground;root.append(ghostBackdrop,oldWrap);
-   layer=document.createElement('div');layer.className='gr-morph-layer eryMorphFastLayer';layer.setAttribute('aria-hidden','true');
-   stage=document.createElement('div');stage.className='gr-morph-stage';
-   Object.assign(stage.style,{left:after.left+'px',top:after.top+'px',width:after.width+'px',height:after.height+'px'});
-   const art=source.cloneNode(true);art.style.color=oldColour;art.style.filter='none';art.style.opacity='1';
-   stage.append(art);layer.append(stage);
-   const start='translate('+(before.left-after.left)+'px,'+(before.top-after.top)+'px) scale('+before.width/after.width+','+before.height/after.height+')';
-   stage.style.transform=start;document.body.append(layer);
+   backdrop=document.createElement('div');backdrop.className='gr-morph-backdrop';backdrop.style.background=oldBg;root.append(backdrop,oldWrap);
    source.classList.add('gr-morph-hidden');destination.classList.add('gr-morph-hidden');
-   if(opening){pending.push(...peripheral(newWrap));pending.forEach(n=>n.classList.add('gr-bloom-pending'));}
-   else newWrap.style.opacity='0';
-   // Let the browser commit both final rectangles before starting GPU transforms.
-   await raf();await raf();
-   const D=opening?540:490;
+   newWrap.style.opacity='0';
+   if(opening){parts=[...newWrap.querySelectorAll('.sr-upper,.sr-lower,.sr-col,.sr-aura,.sr-rib,.sr-base,.sr-pt,.sr-rp,.sr-hint')];parts.forEach(n=>n.classList.add('gr-bloom-pending'));}
+   const start='translate('+(before.left-after.left)+'px,'+(before.top-after.top)+'px) scale('+before.width/after.width+','+before.height/after.height+')';
+   Object.assign(stage.style,{left:after.left+'px',top:after.top+'px',width:after.width+'px',height:after.height+'px',transform:start});stage.append(to);
+   await ready(to);await frame();
+   if(MZ!==m||root.hidden||!root.isConnected)return;
+   const D=opening?560:530;
    const travel=animate(stage,[{transform:start},{transform:'translate(0px,0px) scale(1,1)'}],D);
-   const fade=[animate(oldWrap,[{opacity:1},{opacity:0}],180),animate(ghostBackdrop,[{opacity:1},{opacity:0}],220)];
-   if(!opening)animate(newWrap,[{opacity:0},{opacity:1}],260,100);
-   await wait(fade,220);
-   oldWrap.remove();ghostBackdrop.remove();
-   await wait([travel],D);
-   destination.classList.remove('gr-morph-hidden');layer.remove();layer=null;
-   if(opening){
-    // Reveal content as groups rather than animating every chip and measuring each glyph.
-    const reveal=[];
-    for(const n of pending){n.classList.remove('gr-bloom-pending');reveal.push(animate(n,[{opacity:0,transform:'scale(.94)'},{opacity:1,transform:'scale(1)'}],260));}
-    await wait(reveal,260);
-   }
+   const fade=[animate(oldWrap,[{opacity:1},{opacity:0}],D),animate(backdrop,[{opacity:1},{opacity:0}],D),animate(newWrap,[{opacity:0},{opacity:1}],D)];
+   const blend=animate(to,[{opacity:0},{opacity:1}],180,D-180);
+   await wait([travel,...fade,blend],D);
+   if(MZ!==m||root.hidden)return;
+   newWrap.style.opacity='1';destination.classList.remove('gr-morph-hidden');
+   await frame();await frame();
+   layer.remove();layer=null;oldWrap.remove();backdrop.remove();
+   if(opening){const reveal=parts.map((n,i)=>{n.classList.remove('gr-bloom-pending');return animate(n,[{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}],240,Math.min(60,i*8));});await wait(reveal,300);}
   }finally{
-   pending.forEach(n=>n.classList.remove('gr-bloom-pending'));
+   parts.forEach(n=>n.classList.remove('gr-bloom-pending'));
    destination?.classList.remove('gr-morph-hidden');source?.classList.remove('gr-morph-hidden');
-   layer?.remove();ghostBackdrop?.remove();if(oldWrap&&newWrap&&oldWrap!==newWrap)oldWrap.remove();
-   if(newWrap)newWrap.style.removeProperty('opacity');anims.forEach(a=>a.cancel());
-   root.classList.remove('eryMorphFast','gr-morphing');root._lifting=false;
-   if(MZ===m&&m.sp&&!root.hidden)mzSpells();
+   layer?.remove();backdrop?.remove();if(swapped&&oldWrap!==newWrap&&newWrap)oldWrap.remove();
+   if(newWrap)newWrap.style.removeProperty('opacity');animations.forEach(a=>a.cancel());
+   root.classList.remove('gr-morphing','eryMorph192');root._lifting=false;
+   // Do not reconstruct the book immediately after handing off the artwork.
   }
  };
 })();
