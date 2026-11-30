@@ -43,7 +43,9 @@ jobs:
           mv "$S/js/extra-4.js.fixed.js" "$S/js/extra-4.js"
           python3 tools/bundle_site.py finish
           python3 tools/mobile-v190.py "$S"
-          grep -q 'function v190Budget' "$S/js/principal.js"
+          python3 tools/mobile-v191.py "$S"
+          grep -q 'function v191Name' "$S/js/principal.js"
+          if grep -q 'function v190Budget' "$S/js/principal.js"; then exit 1; fi
           node --check "$S/js/principal.js"
           node --check "$S/js/extra-4.js"
           node --check "$S/js/inicio.js"
@@ -67,11 +69,11 @@ jobs:
             grep -Fxq "assets/site/$p" /tmp/ery-apk-list
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.9.apk
+          cp "$APK" Erykilish-FX-0.10.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.9
-          path: Erykilish-FX-0.9.apk
+          name: Erykilish-FX-0.10
+          path: Erykilish-FX-0.10.apk
           if-no-files-found: error
       - name: Salvar fonte original no GitHub para próximas compilações
         if: github.ref == 'refs/heads/native-fx-opengl'
