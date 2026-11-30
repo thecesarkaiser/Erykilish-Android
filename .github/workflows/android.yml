@@ -1,10 +1,10 @@
-name: Compilar Erykilish FX (local)
+name: Compilar Erykilish FX (Release)
 on:
   workflow_dispatch:
   push:
     branches: [native-fx-opengl]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: opengl-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
@@ -14,6 +14,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - name: Conferir configuração da assinatura
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ERY_ANDROID_SIGNING_BUNDLE }}
+          CERT_SHA256: ${{ vars.ERY_ANDROID_CERT_SHA256 }}
+        run: |
+          test -n "$SIGNING_BUNDLE" || { echo "::error::Configure o Secret ERY_ANDROID_SIGNING_BUNDLE"; exit 1; }
+          [[ "$CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "::error::Configure a variável ERY_ANDROID_CERT_SHA256"; exit 1; }
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -59,11 +66,41 @@ jobs:
           cp app/src/main/assets/site/icon-512.png app/src/main/res/drawable-nodpi/erykilish.png
           rm -f app/src/main/res/drawable/erykilish.xml
       - name: Compilar APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Assinar APK Release e verificar certificado
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ERY_ANDROID_SIGNING_BUNDLE }}
+          CERT_SHA256: ${{ vars.ERY_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          export WORK
+          python3 - <<'PY'
+          import os, json, base64, hashlib, pathlib
+          p=pathlib.Path(os.environ['WORK'])
+          b=json.loads(os.environ['SIGNING_BUNDLE'])
+          cert=base64.b64decode(b['certificate_der'],validate=True)
+          expected=os.environ['CERT_SHA256'].lower()
+          if hashlib.sha256(cert).hexdigest()!=expected or b['certificate_sha256'].lower()!=expected:
+              raise SystemExit('Certificado não corresponde à assinatura autorizada')
+          (p/'key.pk8').write_bytes(base64.b64decode(b['private_key_pkcs8'],validate=True))
+          (p/'cert.der').write_bytes(cert)
+          PY
+          unset SIGNING_BUNDLE
+          openssl x509 -inform DER -in "$WORK/cert.der" -out "$WORK/cert.pem"
+          cmp <(openssl x509 -in "$WORK/cert.pem" -pubkey -noout) <(openssl pkey -inform DER -in "$WORK/key.pk8" -pubout)
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$WORK/aligned.apk"
+          "$BT/apksigner" sign --key "$WORK/key.pk8" --cert "$WORK/cert.pem" --out Erykilish-FX-0.13-Release.apk "$WORK/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs Erykilish-FX-0.13-Release.apk > "$WORK/verify.txt"
+          grep -iFx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$WORK/verify.txt"
+          "$BT/zipalign" -c -P 16 4 Erykilish-FX-0.13-Release.apk
       - name: Conferir pacote
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=Erykilish-FX-0.13-Release.apk
           test -s "$APK"
           unzip -tq "$APK"
           unzip -Z1 "$APK" > /tmp/ery-apk-list
@@ -71,18 +108,8 @@ jobs:
             grep -Fxq "assets/site/$p" /tmp/ery-apk-list
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
-          cp "$APK" Erykilish-FX-0.12.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.12
-          path: Erykilish-FX-0.12.apk
+          name: Erykilish-FX-0.13-Release
+          path: Erykilish-FX-0.13-Release.apk
           if-no-files-found: error
-      - name: Salvar fonte original no GitHub para próximas compilações
-        if: github.ref == 'refs/heads/native-fx-opengl'
-        run: |
-          if git ls-files --error-unmatch site-source-v189.zip >/dev/null 2>&1; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f site-source-v189.zip
-          git commit -m "Fonte V189 verificada e fixada para builds locais"
-          git push origin HEAD:native-fx-opengl
