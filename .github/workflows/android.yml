@@ -1,5 +1,5 @@
 name: Compilar Erykilish FX (Release)
-# V196: exact site source reconstructed from the pinned V189 snapshot.
+# V200: verified web code, regenerated dice images and signed Android release.
 on:
   workflow_dispatch:
   push:
@@ -41,7 +41,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: Dependências da reconstrução de recursos
-        run: python3 -m pip install Pillow==12.3.0
+        run: |
+          python3 -m pip install Pillow==12.3.0 playwright==1.57.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core fonts-liberation
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -58,7 +61,7 @@ jobs:
           test -s site-source-v189.zip
           python3 tools/bundle_site.py capture
           S=app/src/main/assets/site
-          python3 tools/reconstruct-v196.py "$S"
+          python3 tools/reconstruct-v200.py "$S"
           A=app/src/main/assets
           cp "$S/js/desafios-v170.js" "$S/js/sessoes-v178.js" "$A/"
           node --check tools/v189-addon.js
@@ -74,7 +77,12 @@ jobs:
           grep -q 'v194AnchorPath' "$S/js/principal.js"
           grep -q 'kindMeta' "$S/js/principal.js"
           grep -q 'd170-dialog' "$S/css/desafios-v170.css"
-          grep -q '"version":196' "$S/release.json"
+          grep -q '"version":200' "$S/release.json"
+          grep -q 'V199: o destino' "$S/js/principal.js"
+          grep -q 'Porcelana' "$S/js/principal.js"
+          grep -q 'function previewPose' "$S/js/dice3d.js"
+          grep -q 'mode===.porcelain.' "$S/js/dice3d.js"
+          test -s "$S/img/dice-master/porcelain/die-6.webp"
           test -s "$S/img/icones-giz/v193/312.png"
           if grep -q 'function v190Budget' "$S/js/principal.js"; then exit 1; fi
           node --check "$S/js/principal.js"
@@ -117,23 +125,23 @@ jobs:
           cmp <(openssl x509 -in "$WORK/cert.pem" -pubkey -noout) <(openssl pkey -inform DER -in "$WORK/key.pk8" -pubout)
           BT="$ANDROID_HOME/build-tools/35.0.0"
           "$BT/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$WORK/aligned.apk"
-          "$BT/apksigner" sign --key "$WORK/key.pk8" --cert "$WORK/cert.pem" --out Erykilish-FX-0.14-V196-Release.apk "$WORK/aligned.apk"
-          "$BT/apksigner" verify --verbose --print-certs Erykilish-FX-0.14-V196-Release.apk > "$WORK/verify.txt"
+          "$BT/apksigner" sign --key "$WORK/key.pk8" --cert "$WORK/cert.pem" --out Erykilish-FX-0.15-V200-Release.apk "$WORK/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs Erykilish-FX-0.15-V200-Release.apk > "$WORK/verify.txt"
           grep -iFx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$WORK/verify.txt"
-          "$BT/zipalign" -c -P 16 4 Erykilish-FX-0.14-V196-Release.apk
+          "$BT/zipalign" -c -P 16 4 Erykilish-FX-0.15-V200-Release.apk
       - name: Conferir pacote
         run: |
           set -euo pipefail
-          APK=Erykilish-FX-0.14-V196-Release.apk
+          APK=Erykilish-FX-0.15-V200-Release.apk
           test -s "$APK"
           unzip -tq "$APK"
           unzip -Z1 "$APK" > /tmp/ery-apk-list
-          for p in index.html js/principal.js js/extra-4.js vendor/supabase.js img/elementos/fogo.webp css/desafios-v170.css img/icones-giz/v193/312.png; do
+          for p in index.html js/principal.js js/extra-4.js vendor/supabase.js img/elementos/fogo.webp css/desafios-v170.css img/icones-giz/v193/312.png img/dice-master/porcelain/die-6.webp js/dice3d.js release.json; do
             grep -Fxq "assets/site/$p" /tmp/ery-apk-list
           done
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-FX-0.14-V196-Release
-          path: Erykilish-FX-0.14-V196-Release.apk
+          name: Erykilish-FX-0.15-V200-Release
+          path: Erykilish-FX-0.15-V200-Release.apk
           if-no-files-found: error
