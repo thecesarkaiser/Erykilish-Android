@@ -3,11 +3,13 @@ android {
     namespace 'com.erykilish.android'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.erykilish.android'
+        applicationId 'com.erykilish.android.fx'
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName '0.1-prototype'
+        versionCode 15
+        versionName '0.15-release-v200'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+
+dependencies { implementation 'androidx.webkit:webkit:1.12.1' }

@@ -1,16 +1,50 @@
-name: Compilar APK de teste
+name: Compilar Erykilish FX (Release)
+# V200: verified web code, regenerated dice images and signed Android release.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [native-fx-opengl]
 permissions:
   contents: read
+concurrency:
+  group: opengl-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
+      - name: Conferir configuração da assinatura
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ERY_ANDROID_SIGNING_BUNDLE }}
+          CERT_SHA256: ${{ vars.ERY_ANDROID_CERT_SHA256 }}
+        run: |
+          missing=0
+          if [[ -z "$SIGNING_BUNDLE" ]]; then
+            echo "::error::Secret de repositório ERY_ANDROID_SIGNING_BUNDLE indisponível nesta execução"
+            missing=1
+          else
+            echo "Secret de assinatura disponível (valor protegido)."
+          fi
+          if [[ ! "$CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]; then
+            echo "::error::Variável de repositório ERY_ANDROID_CERT_SHA256 ausente ou inválida"
+            missing=1
+          else
+            echo "Variável do certificado disponível e com formato válido."
+          fi
+          exit "$missing"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependências da reconstrução de recursos
+        run: |
+          python3 -m pip install Pillow==12.3.0 playwright==1.57.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-core fonts-liberation
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -18,12 +52,96 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Instalar SDK Android
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Compilar
-        run: gradle --no-daemon :app:assembleDebug
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Preparar fonte local
+        run: |
+          set -euo pipefail
+          test -s site-source-v189.zip
+          python3 tools/bundle_site.py capture
+          S=app/src/main/assets/site
+          python3 tools/reconstruct-v200.py "$S"
+          A=app/src/main/assets
+          cp "$S/js/desafios-v170.js" "$S/js/sessoes-v178.js" "$A/"
+          node --check tools/v189-addon.js
+          mkdir -p /tmp/ery-patch-test
+          javac -encoding UTF-8 -cp "$ANDROID_HOME/platforms/android-35/android.jar" -d /tmp/ery-patch-test app/src/main/java/com/erykilish/android/SitePatch.java tools/PatchSmoke.java
+          java -cp "/tmp/ery-patch-test:$ANDROID_HOME/platforms/android-35/android.jar" com.erykilish.android.PatchSmoke "$S/js/principal.js" "$A" /tmp/ery-patched.js "$S/js/extra-4.js"
+          mv /tmp/ery-patched.js "$S/js/principal.js"
+          mv "$S/js/extra-4.js.fixed.js" "$S/js/extra-4.js"
+          python3 tools/bundle_site.py finish
+          grep -q 'function v191Name' "$S/js/principal.js"
+          grep -q 'eryMorph192Layer' "$S/js/principal.js"
+          grep -q 'D=opening?1100:950' "$S/js/principal.js"
+          grep -q 'v194AnchorPath' "$S/js/principal.js"
+          grep -q 'kindMeta' "$S/js/principal.js"
+          grep -q 'd170-dialog' "$S/css/desafios-v170.css"
+          grep -q '"version":200' "$S/release.json"
+          grep -q 'V199: o destino' "$S/js/principal.js"
+          grep -q 'Porcelana' "$S/js/principal.js"
+          grep -q 'function previewPose' "$S/js/dice3d.js"
+          grep -q 'mode===.porcelain.' "$S/js/dice3d.js"
+          test -s "$S/img/dice-master/porcelain/die-6.webp"
+          test -s "$S/img/icones-giz/v193/312.png"
+          if grep -q 'function v190Budget' "$S/js/principal.js"; then exit 1; fi
+          node --check "$S/js/principal.js"
+          node --check "$S/js/extra-4.js"
+          node --check "$S/js/inicio.js"
+          node --check "$S/js/icones-v142.js"
+          node --check "$S/js/dice3d.js"
+          grep -q 'v189-quick' "$S/js/principal.js"
+          grep -q 'Campanha V189' "$S/js/principal.js"
+      - name: Ícone
+        run: |
+          mkdir -p app/src/main/res/drawable-nodpi
+          cp app/src/main/assets/site/icon-512.png app/src/main/res/drawable-nodpi/erykilish.png
+          rm -f app/src/main/res/drawable/erykilish.xml
+      - name: Compilar APK
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Assinar APK Release e verificar certificado
+        env:
+          SIGNING_BUNDLE: ${{ secrets.ERY_ANDROID_SIGNING_BUNDLE }}
+          CERT_SHA256: ${{ vars.ERY_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          export WORK
+          python3 - <<'PY'
+          import os, json, base64, hashlib, pathlib
+          p=pathlib.Path(os.environ['WORK'])
+          b=json.loads(os.environ['SIGNING_BUNDLE'])
+          cert=base64.b64decode(b['certificate_der'],validate=True)
+          expected=os.environ['CERT_SHA256'].lower()
+          if hashlib.sha256(cert).hexdigest()!=expected or b['certificate_sha256'].lower()!=expected:
+              raise SystemExit('Certificado não corresponde à assinatura autorizada')
+          (p/'key.pk8').write_bytes(base64.b64decode(b['private_key_pkcs8'],validate=True))
+          (p/'cert.der').write_bytes(cert)
+          PY
+          unset SIGNING_BUNDLE
+          openssl x509 -inform DER -in "$WORK/cert.der" -out "$WORK/cert.pem"
+          cmp <(openssl x509 -in "$WORK/cert.pem" -pubkey -noout) <(openssl pkey -inform DER -in "$WORK/key.pk8" -pubout)
+          BT="$ANDROID_HOME/build-tools/35.0.0"
+          "$BT/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$WORK/aligned.apk"
+          "$BT/apksigner" sign --key "$WORK/key.pk8" --cert "$WORK/cert.pem" --out Erykilish-FX-0.15-V200-Release.apk "$WORK/aligned.apk"
+          "$BT/apksigner" verify --verbose --print-certs Erykilish-FX-0.15-V200-Release.apk > "$WORK/verify.txt"
+          grep -iFx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" "$WORK/verify.txt"
+          "$BT/zipalign" -c -P 16 4 Erykilish-FX-0.15-V200-Release.apk
+      - name: Conferir pacote
+        run: |
+          set -euo pipefail
+          APK=Erykilish-FX-0.15-V200-Release.apk
+          test -s "$APK"
+          unzip -tq "$APK"
+          unzip -Z1 "$APK" > /tmp/ery-apk-list
+          for p in index.html js/principal.js js/extra-4.js vendor/supabase.js img/elementos/fogo.webp css/desafios-v170.css img/icones-giz/v193/312.png img/dice-master/porcelain/die-6.webp js/dice3d.js release.json; do
+            grep -Fxq "assets/site/$p" /tmp/ery-apk-list
+          done
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$APK"
       - uses: actions/upload-artifact@v4
         with:
-          name: Erykilish-Android-prototipo
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Erykilish-FX-0.15-V200-Release
+          path: Erykilish-FX-0.15-V200-Release.apk
           if-no-files-found: error
