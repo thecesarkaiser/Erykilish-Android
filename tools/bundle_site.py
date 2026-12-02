@@ -133,7 +133,7 @@ def finish():
  h=h.replace(VENDOR['vendor/supabase.js'],'vendor/supabase.js')
  h=re.sub(r'<link\b[^>]*href=["\']https://(?:fonts\.googleapis\.com|fonts\.gstatic\.com|cdn\.jsdelivr\.net)[^"\']*["\'][^>]*>','',h,flags=re.I)
  h=h.replace('</head>','<link rel="stylesheet" href="vendor/fonts.css"></head>',1)
- h=re.sub(r'(name="erykilish-release"\s+content=")\d+(")',r'\g<1>196\2',h)
+ h=re.sub(r'(name="erykilish-release"\s+content=")\d+(")',r'\g<1>200\2',h)
  idx.write_text(h)
  # The Android package is versioned by APK; don't install a remote PWA service worker.
  ini=DEST/'js/inicio.js'
@@ -144,7 +144,7 @@ def finish():
   ini.write_text(t.split(anchor,1)[0]+'\n// Android: version fixed by installed APK; no web update polling.\n')
  # Even old worker registrations receive an inert local worker.
  (DEST/'sw.js').write_text("self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.registration.unregister()));")
- (DEST/'release.json').write_text('{"version":196,"label":"V196 Android"}')
+ (DEST/'release.json').write_text('{"version":200,"label":"V200 Android"}')
  print('Local bundle finalized:',len([p for p in DEST.rglob('*') if p.is_file()]),'files',flush=True)
 if __name__=='__main__':
  if sys.argv[1]=='capture':capture()
